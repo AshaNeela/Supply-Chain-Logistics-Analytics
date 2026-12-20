@@ -1,0 +1,348 @@
+# SQL Practice Questions
+
+33 SQL practice questions across 8 topics, with example solutions.
+
+## 1. Aggregate Functions
+
+### Question 1: Find the total number of customers.
+
+```sql
+SELECT COUNT(*) FROM STAGING.STG_CUSTOMERS;
+```
+
+### Question 2: Calculate the total order quantity across all order items.
+
+```sql
+SELECT SUM(ORDER_QUANTITY) FROM STAGING.STG_ORDER_ITEMS;
+```
+
+### Question 3: Calculate the average product price.
+
+```sql
+SELECT AVG(UNIT_PRICE) FROM STAGING.STG_PRODUCTS;
+```
+
+### Question 4: Find the highest and lowest product prices.
+
+```sql
+SELECT MIN(UNIT_PRICE) AS LOWEST_PRICE, MAX(UNIT_PRICE) AS HIGHEST_PRICE FROM STAGING.STG_PRODUCTS;
+```
+
+### Question 5: Find the total order value for each order status.
+
+```sql
+SELECT ORDER_STATUS, SUM(ORDER_VALUE) AS TOTAL_ORDER_VALUE
+FROM MART.FACT_ORDER_LINE
+GROUP BY ORDER_STATUS;
+```
+
+### Question 6: Calculate the total ordered quantity for each product category.
+
+```sql
+SELECT P.CATEGORY, SUM(O.ORDER_QUANTITY) AS TOTAL_QUANTITY
+FROM STAGING.STG_PRODUCTS P
+JOIN STAGING.STG_ORDER_ITEMS O ON P.PRODUCT_ID = O.PRODUCT_ID
+GROUP BY P.CATEGORY;
+```
+
+## 2. Joins
+
+### Question 7: Display customer names along with their order IDs and order dates.
+
+```sql
+SELECT C.CUSTOMER_NAME, O.ORDER_ID, O.ORDER_DATE
+FROM STAGING.STG_CUSTOMERS C
+JOIN STAGING.STG_ORDERS O ON C.CUSTOMER_ID = O.CUSTOMER_ID;
+```
+
+### Question 8: Display product names along with their supplier names.
+
+```sql
+SELECT P.PRODUCT_NAME, S.SUPPLIER_NAME
+FROM STAGING.STG_PRODUCTS P
+JOIN STAGING.STG_SUPPLIERS S ON P.SUPPLIER_ID = S.SUPPLIER_ID;
+```
+
+### Question 9: Display order IDs, customer names and order status.
+
+```sql
+SELECT O.ORDER_ID, C.CUSTOMER_NAME, O.ORDER_STATUS
+FROM STAGING.STG_ORDERS O
+JOIN STAGING.STG_CUSTOMERS C ON O.CUSTOMER_ID = C.CUSTOMER_ID;
+```
+
+### Question 10: Display product names, warehouse names and ordered quantities.
+
+```sql
+SELECT P.PRODUCT_NAME, W.WAREHOUSE_NAME, OI.ORDER_QUANTITY
+FROM STAGING.STG_PRODUCTS P
+JOIN STAGING.STG_ORDER_ITEMS OI ON OI.PRODUCT_ID = P.PRODUCT_ID
+JOIN STAGING.STG_WAREHOUSES W ON OI.WAREHOUSE_ID = W.WAREHOUSE_ID;
+```
+
+### Question 11: Display shipment IDs along with carrier names and delivery status.
+
+```sql
+SELECT S.SHIPMENT_ID, C.CARRIER_NAME, S.DELIVERY_STATUS
+FROM STAGING.STG_SHIPMENTS S
+JOIN STAGING.STG_CARRIERS C ON S.CARRIER_ID = C.CARRIER_ID;
+```
+
+### Question 12: Find customers who have never placed an order.
+
+```sql
+SELECT C.CUSTOMER_ID, C.CUSTOMER_NAME
+FROM STAGING.STG_CUSTOMERS C
+LEFT JOIN STAGING.STG_ORDERS O ON C.CUSTOMER_ID = O.CUSTOMER_ID
+WHERE O.ORDER_ID IS NULL;
+```
+
+## 3. Subqueries
+
+### Question 13: Find products whose price is greater than the average product price.
+
+```sql
+SELECT PRODUCT_ID, PRODUCT_NAME, UNIT_PRICE
+FROM STAGING.STG_PRODUCTS
+WHERE UNIT_PRICE > (SELECT AVG(UNIT_PRICE) FROM STAGING.STG_PRODUCTS);
+```
+
+### Question 14: Find customers who have placed more orders than the average number of orders per customer.
+
+```sql
+SELECT C.CUSTOMER_ID, C.CUSTOMER_NAME, COUNT(O.ORDER_ID) AS TOTAL_ORDERS
+FROM STAGING.STG_CUSTOMERS C
+JOIN STAGING.STG_ORDERS O ON C.CUSTOMER_ID = O.CUSTOMER_ID
+GROUP BY C.CUSTOMER_ID, C.CUSTOMER_NAME
+HAVING COUNT(O.ORDER_ID) > (
+    SELECT AVG(ORDER_COUNT) FROM (
+        SELECT COUNT(ORDER_ID) AS ORDER_COUNT
+        FROM STAGING.STG_ORDERS GROUP BY CUSTOMER_ID
+    ) AS CUSTOMER_AVERAGES
+);
+```
+
+### Question 15: Find orders whose total order value is greater than the average order value.
+
+```sql
+SELECT ORDER_ID, SUM(ORDER_VALUE) AS TOTAL_ORDER_VALUE
+FROM MART.FACT_ORDER_LINE
+GROUP BY ORDER_ID
+HAVING SUM(ORDER_VALUE) > (
+    SELECT AVG(ORDER_TOTAL) FROM (
+        SELECT ORDER_ID, SUM(ORDER_VALUE) AS ORDER_TOTAL
+        FROM MART.FACT_ORDER_LINE GROUP BY ORDER_ID
+    ) AS ORDER_AVERAGES
+);
+```
+
+### Question 16: Find products with a price higher than the average price in their own category.
+
+```sql
+WITH CATEGORY_AVERAGES AS (
+    SELECT PRODUCT_ID, PRODUCT_NAME, CATEGORY, UNIT_PRICE,
+           AVG(UNIT_PRICE) OVER (PARTITION BY CATEGORY) AS AVG_CATEGORY_PRICE
+    FROM STAGING.STG_PRODUCTS
+)
+SELECT PRODUCT_ID, PRODUCT_NAME, CATEGORY, UNIT_PRICE
+FROM CATEGORY_AVERAGES WHERE UNIT_PRICE > AVG_CATEGORY_PRICE;
+```
+
+## 4. CTE (Common Table Expressions)
+
+### Question 17: Create a CTE to calculate total order value for each customer. Display customers whose order value is greater than 50,000.
+
+```sql
+WITH CUSTOMER_SALES AS (
+    SELECT CUSTOMER_KEY, SUM(ORDER_VALUE) AS TOTAL_ORDER_VALUE
+    FROM MART.FACT_ORDER_LINE GROUP BY CUSTOMER_KEY
+)
+SELECT CUSTOMER_KEY, TOTAL_ORDER_VALUE FROM CUSTOMER_SALES
+WHERE TOTAL_ORDER_VALUE > 50000 ORDER BY TOTAL_ORDER_VALUE DESC;
+```
+
+### Question 18: Create a CTE to calculate total ordered quantity for each product. Display the top 5 products.
+
+```sql
+WITH PRODUCT_QUANTITY AS (
+    SELECT PRODUCT_KEY, SUM(ORDER_QUANTITY) AS TOTAL_ORDERED_QUANTITY
+    FROM MART.FACT_ORDER_LINE GROUP BY PRODUCT_KEY
+)
+SELECT PRODUCT_KEY, TOTAL_ORDERED_QUANTITY FROM PRODUCT_QUANTITY
+ORDER BY TOTAL_ORDERED_QUANTITY DESC LIMIT 5;
+```
+
+### Question 19: Create a CTE to calculate monthly sales and display months where sales exceeded 1,00,000.
+
+```sql
+WITH MONTHLY_SALES AS (
+    SELECT DATE_TRUNC('MONTH', O.ORDER_DATE) AS SALES_MONTH,
+           SUM(F.ORDER_VALUE) AS TOTAL_MONTHLY_SALES
+    FROM MART.FACT_ORDER_LINE F
+    JOIN STAGING.STG_ORDERS O ON F.ORDER_ID = O.ORDER_ID
+    GROUP BY DATE_TRUNC('MONTH', O.ORDER_DATE)
+)
+SELECT SALES_MONTH, TOTAL_MONTHLY_SALES FROM MONTHLY_SALES
+WHERE TOTAL_MONTHLY_SALES > 100000 ORDER BY SALES_MONTH;
+```
+
+### Question 20: Create two CTEs: one for total orders per customer and another for total order value per customer. Join them to display both metrics.
+
+```sql
+WITH CUSTOMER_ORDERS AS (
+    SELECT CUSTOMER_ID, COUNT(ORDER_ID) AS TOTAL_ORDERS
+    FROM STAGING.STG_ORDERS GROUP BY CUSTOMER_ID
+),
+CUSTOMER_SALES AS (
+    SELECT CUSTOMER_KEY, SUM(ORDER_VALUE) AS TOTAL_ORDER_VALUE
+    FROM MART.FACT_ORDER_LINE GROUP BY CUSTOMER_KEY
+)
+SELECT C.CUSTOMER_KEY, C.CUSTOMER_NAME,
+       COALESCE(O.TOTAL_ORDERS, 0) AS TOTAL_ORDERS,
+       COALESCE(S.TOTAL_ORDER_VALUE, 0) AS TOTAL_ORDER_VALUE
+FROM MART.DIM_CUSTOMER C
+LEFT JOIN CUSTOMER_ORDERS O ON C.CUSTOMER_ID = O.CUSTOMER_ID
+LEFT JOIN CUSTOMER_SALES S ON C.CUSTOMER_KEY = S.CUSTOMER_KEY
+ORDER BY TOTAL_ORDER_VALUE DESC;
+```
+
+## 5. Window Functions
+
+### Question 21: Assign a row number to each order for every customer, ordered by order date.
+
+```sql
+SELECT CUSTOMER_ID, ORDER_ID, ORDER_DATE,
+       ROW_NUMBER() OVER (PARTITION BY CUSTOMER_ID ORDER BY ORDER_DATE ASC) AS ORDER_ROW_NUM
+FROM STAGING.STG_ORDERS;
+```
+
+### Question 22: Find each customer's latest order using ROW_NUMBER().
+
+```sql
+WITH RankedOrders AS (
+    SELECT ORDER_ID, CUSTOMER_ID, ORDER_DATE,
+           ROW_NUMBER() OVER (
+               PARTITION BY CUSTOMER_ID ORDER BY ORDER_DATE DESC, ORDER_ID DESC
+           ) AS RN
+    FROM STAGING.STG_ORDERS
+)
+SELECT ORDER_ID, CUSTOMER_ID, ORDER_DATE
+FROM RankedOrders WHERE RN = 1;
+```
+
+## 6. DENSE_RANK()
+
+### Question 23: Rank the top 10 products based on total ordered quantity.
+
+```sql
+WITH PRODUCT_QUANTITY AS (
+    SELECT P.PRODUCT_KEY, P.PRODUCT_NAME,
+           SUM(F.ORDER_QUANTITY) AS TOTAL_QUANTITY
+    FROM MART.FACT_ORDER_LINE F
+    JOIN MART.DIM_PRODUCT P ON F.PRODUCT_KEY = P.PRODUCT_KEY
+    GROUP BY P.PRODUCT_KEY, P.PRODUCT_NAME
+),
+PRODUCT_RANK AS (
+    SELECT PRODUCT_NAME, TOTAL_QUANTITY,
+           DENSE_RANK() OVER (ORDER BY TOTAL_QUANTITY DESC) AS PRODUCT_RANK
+    FROM PRODUCT_QUANTITY
+)
+SELECT * FROM PRODUCT_RANK WHERE PRODUCT_RANK <= 10 ORDER BY PRODUCT_RANK;
+```
+
+### Question 24: Rank warehouses based on total order value.
+
+```sql
+WITH WAREHOUSE_SALES AS (
+    SELECT W.WAREHOUSE_KEY, W.WAREHOUSE_NAME,
+           SUM(F.ORDER_VALUE) AS TOTAL_ORDER_VALUE
+    FROM MART.FACT_ORDER_LINE F
+    JOIN MART.DIM_WAREHOUSE W ON F.WAREHOUSE_KEY = W.WAREHOUSE_KEY
+    GROUP BY W.WAREHOUSE_KEY, W.WAREHOUSE_NAME
+)
+SELECT WAREHOUSE_NAME, TOTAL_ORDER_VALUE,
+       DENSE_RANK() OVER (ORDER BY TOTAL_ORDER_VALUE DESC) AS WAREHOUSE_RANK
+FROM WAREHOUSE_SALES ORDER BY WAREHOUSE_RANK;
+```
+
+### Question 25: Rank products by price within each product category.
+
+```sql
+SELECT PRODUCT_NAME, CATEGORY, UNIT_PRICE,
+       DENSE_RANK() OVER (PARTITION BY CATEGORY ORDER BY UNIT_PRICE DESC) AS PRICE_RANK
+FROM MART.DIM_PRODUCT ORDER BY CATEGORY, PRICE_RANK;
+```
+
+### Question 26: Find the top 3 customers in each region based on total order value.
+
+```sql
+WITH CUSTOMER_SALES AS (
+    SELECT C.CUSTOMER_KEY, C.CUSTOMER_NAME, C.REGION,
+           SUM(F.ORDER_VALUE) AS TOTAL_ORDER_VALUE
+    FROM MART.FACT_ORDER_LINE F
+    JOIN MART.DIM_CUSTOMER C ON F.CUSTOMER_KEY = C.CUSTOMER_KEY
+    GROUP BY C.CUSTOMER_KEY, C.CUSTOMER_NAME, C.REGION
+),
+CUSTOMER_RANK AS (
+    SELECT CUSTOMER_NAME, REGION, TOTAL_ORDER_VALUE,
+           DENSE_RANK() OVER (
+               PARTITION BY REGION ORDER BY TOTAL_ORDER_VALUE DESC
+           ) AS CUSTOMER_RANK
+    FROM CUSTOMER_SALES
+)
+SELECT * FROM CUSTOMER_RANK WHERE CUSTOMER_RANK <= 3
+ORDER BY REGION, CUSTOMER_RANK;
+```
+
+## 7. SUBSTRING()
+
+### Question 27: Extract the first three characters from each customer's name.
+
+```sql
+SELECT SUBSTRING(CUSTOMER_NAME, 1, 3) AS SHORT_NAME
+FROM STAGING.STG_CUSTOMERS;
+```
+
+### Question 28: Extract the first two characters from each product category.
+
+```sql
+SELECT CATEGORY, SUBSTRING(CATEGORY, 1, 2) AS SHORT_CATEGORY
+FROM STAGING.STG_PRODUCTS;
+```
+
+### Question 29: Display the first five characters of each product name.
+
+```sql
+SELECT SUBSTRING(PRODUCT_NAME, 1, 5) AS SHORT_NAME
+FROM STAGING.STG_PRODUCTS;
+```
+
+## 8. CONCAT()
+
+### Question 30: Combine customer name details available in your table with their city to create a customer-location display.
+
+```sql
+SELECT CONCAT(CUSTOMER_NAME, ' - ', CITY) AS CUSTOMER_LOCATION
+FROM STAGING.STG_CUSTOMERS;
+```
+
+### Question 31: Combine product name and category into one column.
+
+```sql
+SELECT CONCAT(PRODUCT_NAME, ' - ', CATEGORY) AS PRODUCT_DETAILS
+FROM STAGING.STG_PRODUCTS;
+```
+
+### Question 32: Combine supplier name, city and country into a single supplier address.
+
+```sql
+SELECT CONCAT(SUPPLIER_NAME, ' - ', CITY, ' - ', COUNTRY) AS SUPPLIER_DETAILS
+FROM STAGING.STG_SUPPLIERS;
+```
+
+### Question 33: Create a display column combining order ID and order status.
+
+```sql
+SELECT CONCAT(ORDER_ID, ' - ', ORDER_STATUS) AS ORDER_DETAILS
+FROM STAGING.STG_ORDERS;
+```
