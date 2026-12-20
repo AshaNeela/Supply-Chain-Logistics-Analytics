@@ -10,7 +10,7 @@ The objective is to transform operational data into meaningful business insights
 
 ## 2. Technologies Used
 
-- MySQL 8.0
+- MySQL 8.4
 - Snowflake Cloud Data Warehouse
 - SQL
 - Amazon S3
